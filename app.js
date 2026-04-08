@@ -11,6 +11,7 @@ const ExcelJS = require('exceljs');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const fs = require('fs');
 const sharp = require('sharp');
+const excel = require('exceljs');
 
 // ==================================================
 // KONFIGURASI FIREBASE
@@ -177,6 +178,7 @@ app.get('/dashboard', async (req, res) => {
         // MENGGUNAKAN CACHE MASTER UNTUK LIST KELAS
         const master = await getMasterData();
         let listKelasUnit = [];
+        let listMapelUnit = []; // <--- 1. TAMBAHKAN VARIABEL INI
         
         master.classes.forEach(d => {
             if (userData.role === 'SUPER_ADMIN' || userData.role === 'YAYASAN') {
@@ -186,6 +188,17 @@ app.get('/dashboard', async (req, res) => {
             }
         });
         listKelasUnit.sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
+
+        // <--- 2. TAMBAHKAN BLOK KODE FILTER MAPEL INI --->
+        master.subjects.forEach(d => {
+            if (userData.role === 'SUPER_ADMIN' || userData.role === 'YAYASAN') {
+                listMapelUnit.push(`${d.nama_mapel} (${d.unit_id})`);
+            } else if (d.unit_id === userData.unit_id) {
+                listMapelUnit.push(d.nama_mapel);
+            }
+        });
+        listMapelUnit.sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
+        // <------------------------------------------------>
         
         const jurnalSnapshot = await db.collection('teaching_journals')
             .where('teacher_id', '==', uid)
@@ -217,6 +230,7 @@ app.get('/dashboard', async (req, res) => {
             jurnals: jurnals, 
             absences: absences, 
             listKelasUnit: listKelasUnit, 
+            listMapelUnit: listMapelUnit, // <--- 3. JANGAN LUPA TAMBAHKAN INI UNTUK DIKIRIM KE DEPAN
             layout: false 
         });
 
@@ -556,6 +570,7 @@ app.post('/jurnal/save', async (req, res) => {
     if (!res.locals.user) return res.redirect('/login');
     try {
         const { date, hours, class_name, subject, topic, notes, attachment_url } = req.body;
+        
         await db.collection('teaching_journals').add({
             teacher_id: res.locals.user.uid,
             teacher_name: res.locals.profile.nama_lengkap,
@@ -564,6 +579,13 @@ app.post('/jurnal/save', async (req, res) => {
             notes: notes || '-', attachment_url: attachment_url || null,
             created_at: new Date()
         });
+
+        // --- TAMBAHAN BARU: AUTO-SELESAI LIVE CLASS ---
+        // Asumsi format class_id di db kelas kita adalah NAMA_UNIT (misal: 10A_MA)
+        const safeClassId = `${class_name.replace(/\s/g, '').toUpperCase()}_${res.locals.profile.unit_id}`;
+        await db.collection('live_classes').doc(safeClassId).delete(); // Bikin kelas jadi kosong otomatis!
+        // ----------------------------------------------
+
         res.redirect('/dashboard?msg=jurnal_saved');
     } catch (e) { res.send(e.message); }
 });
@@ -823,13 +845,73 @@ app.get('/supervisi', checkAuth, async (req, res) => {
             }
         });
 
+        // --- 1. TAMBAHKAN KODE INI UNTUK DATA GRID LIVE MONITOR ---
+        const master = await getMasterData();
+        let listKelasUnit = [];
+        let listMapelUnit = []; // <--- 1. TAMBAHKAN VARIABEL INI
+
+        master.classes.forEach(d => {
+            const classId = d.nama_kelas.replace(/\s/g, '').toUpperCase() + '_' + d.unit_id;
+            if (myProfile.role === 'SUPER_ADMIN' || myProfile.role === 'YAYASAN') {
+                listKelasUnit.push({ id: classId, nama: `${d.nama_kelas} (${d.unit_id})` });
+            } else if (d.unit_id === myProfile.unit_id) {
+                listKelasUnit.push({ id: classId, nama: d.nama_kelas });
+            }
+        });
+        listKelasUnit.sort((a, b) => a.nama.localeCompare(b.nama, undefined, {numeric: true}));
+        
+        // <--- 2. TAMBAHKAN BLOK KODE FILTER MAPEL INI --->
+        master.subjects.forEach(d => {
+            if (myProfile.role === 'SUPER_ADMIN' || myProfile.role === 'YAYASAN') {
+                listMapelUnit.push(`${d.nama_mapel} (${d.unit_id})`);
+            } else if (d.unit_id === myProfile.unit_id) {
+                listMapelUnit.push(d.nama_mapel);
+            }
+        });
+        listMapelUnit.sort((a, b) => a.localeCompare(b, undefined, {numeric: true, sensitivity: 'base'}));
+        // <------------------------------------------------>
+
+        // <--- 1. TAMBAHKAN BLOK KODE LIST GURU INI --->
+        // <--- 1. TAMBAHKAN BLOK KODE LIST GURU (ANTI-KOSONG) INI --->
+        let listGuruUnit = [];
+        
+        // Cek apakah kulkas (cache) ada isinya?
+        if (memCache.allUsers && memCache.allUsers.data) {
+            listGuruUnit = memCache.allUsers.data;
+        } else {
+            // Jika kulkas kosong karena server baru restart, lari ke Firebase!
+            const usersSnap = await db.collection('users').get();
+            let tempUsers = [];
+            usersSnap.forEach(doc => tempUsers.push({ uid: doc.id, ...doc.data() }));
+            
+            // Simpan ke kulkas agar request selanjutnya gratis
+            memCache.allUsers = { data: tempUsers, lastFetch: Date.now() };
+            listGuruUnit = tempUsers;
+        }
+
+        // Filter sesuai unit KAMAD
+        if (myProfile.role !== 'SUPER_ADMIN' && myProfile.role !== 'YAYASAN') {
+            listGuruUnit = listGuruUnit.filter(u => u.unit_id === myProfile.unit_id);
+        }
+        
+        // Urutkan sesuai abjad
+        listGuruUnit.sort((a, b) => (a.nama_lengkap || '').localeCompare(b.nama_lengkap || ''));
+        // <-------------------------------------------------------->
+        
+        let totalSiswa = 'Terekam di sistem';
+
+        // --- 2. UPDATE BAGIAN RES.RENDER INI ---
         res.render('pages/supervisi', {
             layout: false, user: res.locals.user, profile: myProfile,
             tanggalHariIni: new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
             statsGuru: { total: totalGuru, sudah: guruSudahLaporCount, belum: listGuruBelumLapor.length, listBelum: listGuruBelumLapor, listSudah: listGuruSudahLapor },
-            statsSiswa: { total: 'Terekam di sistem', rekap: rekapAbsen, detail: listSiswaAbsen },
-            statsDokumen: rekapDokumen, jurnals: listJurnal
+            statsSiswa: { total: totalSiswa, rekap: rekapAbsen, detail: listSiswaAbsen },
+            statsDokumen: rekapDokumen, jurnals: listJurnal,
+            listKelasUnit: listKelasUnit,
+            listMapelUnit: listMapelUnit,
+            listGuruUnit: listGuruUnit // <--- PASTIKAN BARIS INI MASUK
         });
+        // ---------------------------------------
     } catch (e) { res.send("Terjadi kesalahan: " + e.message); }
 });
 
@@ -1049,6 +1131,295 @@ app.post('/profile/upload-photo', upload.single('photo'), async (req, res) => {
         if(fs.existsSync(file.path)) fs.unlinkSync(file.path);
         res.redirect('/dashboard');
     } catch (e) { res.redirect('/dashboard'); }
+});
+
+// ==========================================
+// 11. LIVE CLASS TRACKER (PUSAT KENDALI KAMAD)
+// ==========================================
+
+// A. API untuk mendapatkan kelas mana saja yang sedang dipakai
+app.get('/api/live-classes', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.status(401).json([]);
+    try {
+        const userUnit = (res.locals.profile.unit_id || '').trim().toUpperCase();
+        let query = db.collection('live_classes');
+        
+        // Filter unit (kecuali super admin melihat semua)
+        if (!['SUPER_ADMIN', 'YAYASAN'].includes(res.locals.profile.role)) {
+            query = query.where('unit_id', '==', userUnit);
+        }
+        
+        const snap = await query.get();
+        let activeClasses = [];
+        snap.forEach(doc => activeClasses.push({ id: doc.id, ...doc.data() }));
+        res.json(activeClasses);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// B. Tombol "MULAI MENGAJAR"
+app.post('/live-class/start', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.redirect('/login');
+    try {
+        const { class_id, subject_name } = req.body; // class_id contoh: 10A_MA
+        const uid = res.locals.user.uid;
+        const profile = res.locals.profile;
+
+        // 1. Cek apakah kelas ini sedang dipakai guru lain?
+        const classRef = db.collection('live_classes').doc(class_id);
+        const doc = await classRef.get();
+
+        if (doc.exists && doc.data().status === 'TERISI') {
+            // Jika guru yang sama klik mulai lagi, biarkan saja (mungkin refresh halaman)
+            if (doc.data().teacher_uid !== uid) {
+                return res.send(`<script>alert("⛔ Gagal! ${doc.data().teacher_name} sedang mengajar ${doc.data().subject} di kelas ini sejak ${new Date(doc.data().start_time.toDate()).toLocaleTimeString('id-ID')}. Minta beliau klik Selesai dulu!"); window.location.href="/dashboard";</script>`);
+            }
+        }
+
+        // 2. Jika Kosong (atau dirinya sendiri), set jadi TERISI
+        await classRef.set({
+            status: 'TERISI',
+            class_id: class_id,
+            subject: subject_name,
+            teacher_uid: uid,
+            teacher_name: profile.nama_lengkap,
+            unit_id: profile.unit_id,
+            start_time: new Date()
+        });
+
+        res.redirect('/dashboard?msg=live_started');
+    } catch (e) { res.send(e.message); }
+});
+
+// C. Tombol "SELESAI MENGAJAR" (Manual Force Stop)
+app.post('/live-class/stop', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.redirect('/login');
+    try {
+        const { class_id } = req.body;
+        // Hapus dokumen agar kelas kembali KOSONG
+        await db.collection('live_classes').doc(class_id).delete();
+        res.redirect('/dashboard?msg=live_stopped');
+    } catch (e) { res.send(e.message); }
+});
+
+// ==========================================
+// 12. JADWAL & PENILAIAN SUPERVISI FISIK KAMAD
+// ==========================================
+
+// A. API untuk Papan Pengumuman Guru (Mengambil jadwal hari ini)
+app.get('/api/supervision-schedule', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.status(401).json([]);
+    try {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const userUnit = (res.locals.profile.unit_id || '').trim().toUpperCase();
+
+        let query = db.collection('supervision_schedules').where('date', '==', todayStr);
+
+        if (!['SUPER_ADMIN', 'YAYASAN'].includes(res.locals.profile.role)) {
+            query = query.where('unit_id', '==', userUnit);
+        }
+
+        // KITA HAPUS orderBy DARI SINI AGAR TIDAK ERROR FIREBASE INDEX
+        const snap = await query.get();
+        let schedules = [];
+        snap.forEach(doc => schedules.push({ id: doc.id, ...doc.data() }));
+        
+        // KITA SORTIR MANUAL DI MEMORI (RAM) SERVER SAJA (Sangat Aman)
+        schedules.sort((a, b) => (a.time_start || '').localeCompare(b.time_start || ''));
+        
+        res.json(schedules);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// B. Route untuk KAMAD Membuat Jadwal Baru
+app.post('/supervisi/schedule/add', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.redirect('/login');
+    try {
+        const { date, teacher_uid, class_id, subject, time_start, time_end } = req.body;
+        
+        // Validasi ekstra: Jika UID ternyata kosong, cegah aplikasi error!
+        if (!teacher_uid || teacher_uid.trim() === '') {
+            return res.send(`<script>alert('Gagal: Silakan pilih Guru dari daftar!'); window.history.back();</script>`);
+        }
+
+        const userDoc = await db.collection('users').doc(teacher_uid).get();
+        const teacher_name = userDoc.exists ? userDoc.data().nama_lengkap : 'Guru';
+
+        await db.collection('supervision_schedules').add({
+            unit_id: res.locals.profile.unit_id,
+            created_by: res.locals.user.uid,
+            date, teacher_uid, teacher_name, class_id, subject, time_start, time_end,
+            status: 'MENUNGGU',
+            created_at: new Date()
+        });
+        
+        res.redirect('/supervisi?msg=schedule_added');
+    } catch (e) { 
+        // Mengubah format alert agar tahan terhadap pesan error yang mengandung tanda kutip
+        res.send(`<script>alert('Gagal menyimpan jadwal: ` + e.message.replace(/'/g, "") + `'); window.location.href='/supervisi';</script>`); 
+    }
+});
+
+// C. Route untuk Mengubah Status & Menyimpan Nilai Supervisi KBM (10 Indikator Rinci)
+app.post('/supervisi/evaluate', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.redirect('/login');
+    try {
+        const { 
+            schedule_id, status, notes,
+            rpp, media, // Persiapan
+            mastery, diff, manage, // Pelaksanaan
+            hots, active, collab, // Keterlibatan
+            feedback, reflect // Penutup
+        } = req.body;
+        
+        let updateData = { status: status, updated_at: new Date() };
+
+        // Jika statusnya SELESAI, berarti form nilai ikut dikirim
+        if (status === 'SELESAI') {
+            updateData.scores = {
+                persiapan: { rpp: parseInt(rpp)||0, media: parseInt(media)||0 },
+                pelaksanaan: { mastery: parseInt(mastery)||0, diff: parseInt(diff)||0, manage: parseInt(manage)||0 },
+                keterlibatan: { hots: parseInt(hots)||0, active: parseInt(active)||0, collab: parseInt(collab)||0 },
+                penutup: { feedback: parseInt(feedback)||0, reflect: parseInt(reflect)||0 }
+            };
+            
+            // Hitung Total Skor (Maksimal 40)
+            updateData.total_score = (parseInt(rpp)||0) + (parseInt(media)||0) + (parseInt(mastery)||0) + 
+                                     (parseInt(diff)||0) + (parseInt(manage)||0) + (parseInt(hots)||0) + 
+                                     (parseInt(active)||0) + (parseInt(collab)||0) + (parseInt(feedback)||0) + (parseInt(reflect)||0);
+            
+            updateData.catatan_kamad = notes || '-';
+        }
+
+        await db.collection('supervision_schedules').doc(schedule_id).update(updateData);
+        res.redirect('/supervisi?msg=eval_updated');
+    } catch(e) { res.send(e.message); }
+});
+
+// ==========================================
+// 13. DOWNLOAD REKAP LAPORAN (KUSTOM & DETAIL 10 ASPEK)
+// ==========================================
+app.post('/supervisi/download-rekap', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.redirect('/login');
+    try {
+        const { start_date, end_date, reports } = req.body; 
+        const userUnit = (res.locals.profile.unit_id || '').trim().toUpperCase();
+        const isSuper = ['SUPER_ADMIN', 'YAYASAN'].includes(res.locals.profile.role);
+
+        // Pastikan 'reports' menjadi array (walau cuma centang 1)
+        const reportTypes = Array.isArray(reports) ? reports : (reports ? [reports] : []);
+
+        if (reportTypes.length === 0) {
+            return res.send(`<script>alert("Pilih minimal 1 jenis laporan!"); window.history.back();</script>`);
+        }
+
+        const workbook = new excel.Workbook();
+        workbook.creator = 'SIM Istiqlal';
+
+        // --- KONDISI 1: JURNAL MENGAJAR ---
+        if (reportTypes.includes('jurnal')) {
+            let queryJurnal = db.collection('teaching_journals');
+            if (!isSuper) queryJurnal = queryJurnal.where('unit_id', '==', userUnit);
+            const snapJurnal = await queryJurnal.get();
+            
+            let listJurnal = [];
+            snapJurnal.forEach(doc => {
+                const d = doc.data();
+                if (d.date >= start_date && d.date <= end_date) listJurnal.push(d);
+            });
+
+            const sheetJurnal = workbook.addWorksheet('Jurnal Mengajar');
+            sheetJurnal.columns = [
+                { header: 'Tanggal', key: 'date', width: 15 },
+                { header: 'Unit', key: 'unit_id', width: 10 },
+                { header: 'Nama Guru', key: 'teacher_name', width: 30 },
+                { header: 'Kelas', key: 'class_name', width: 15 },
+                { header: 'Mata Pelajaran', key: 'subject', width: 25 },
+                { header: 'Jam Ke', key: 'hours', width: 15 },
+                { header: 'Topik / Materi', key: 'topic', width: 40 },
+                { header: 'Catatan Jurnal', key: 'notes', width: 40 }
+            ];
+            sheetJurnal.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            sheetJurnal.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
+            sheetJurnal.addRows(listJurnal);
+        }
+
+        // --- KONDISI 2: HASIL SUPERVISI (FULL 10 ASPEK) ---
+        if (reportTypes.includes('supervisi')) {
+            let querySuper = db.collection('supervision_schedules');
+            if (!isSuper) querySuper = querySuper.where('unit_id', '==', userUnit);
+            const snapSuper = await querySuper.get();
+            
+            let listSuper = [];
+            snapSuper.forEach(doc => {
+                const d = doc.data();
+                if (d.date >= start_date && d.date <= end_date && d.status === 'SELESAI') {
+                    const sc = d.scores || { persiapan:{}, pelaksanaan:{}, keterlibatan:{}, penutup:{} };
+                    listSuper.push({
+                        ...d,
+                        class_clean: d.class_id ? d.class_id.split('_')[0] : '-',
+                        score_rpp: sc.persiapan?.rpp || '-',
+                        score_media: sc.persiapan?.media || '-',
+                        score_mastery: sc.pelaksanaan?.mastery || '-',
+                        score_diff: sc.pelaksanaan?.diff || '-',
+                        score_manage: sc.pelaksanaan?.manage || '-',
+                        score_hots: sc.keterlibatan?.hots || '-',
+                        score_active: sc.keterlibatan?.active || '-',
+                        score_collab: sc.keterlibatan?.collab || '-',
+                        score_feedback: sc.penutup?.feedback || '-',
+                        score_reflect: sc.penutup?.reflect || '-'
+                    });
+                }
+            });
+
+            const sheetSupervisi = workbook.addWorksheet('Hasil Supervisi');
+            sheetSupervisi.columns = [
+                { header: 'Tanggal', key: 'date', width: 15 },
+                { header: 'Nama Guru', key: 'teacher_name', width: 25 },
+                { header: 'Kelas', key: 'class_clean', width: 8 },
+                { header: 'Mapel', key: 'subject', width: 20 },
+                // --- 10 KOLOM ASPEK ---
+                { header: 'RPP/Modul (1-4)', key: 'score_rpp', width: 15 },
+                { header: 'Media & IT (1-4)', key: 'score_media', width: 15 },
+                { header: 'Materi (1-4)', key: 'score_mastery', width: 12 },
+                { header: 'Diferensiasi (1-4)', key: 'score_diff', width: 18 },
+                { header: 'Manajemen (1-4)', key: 'score_manage', width: 18 },
+                { header: 'HOTS (1-4)', key: 'score_hots', width: 12 },
+                { header: 'Keaktifan (1-4)', key: 'score_active', width: 15 },
+                { header: 'Kolaborasi (1-4)', key: 'score_collab', width: 15 },
+                { header: 'Feedback (1-4)', key: 'score_feedback', width: 15 },
+                { header: 'Refleksi (1-4)', key: 'score_reflect', width: 15 },
+                // -----------------------
+                { header: 'Total Skor', key: 'total_score', width: 12 },
+                { header: 'Catatan KAMAD', key: 'catatan_kamad', width: 45 }
+            ];
+            
+            sheetSupervisi.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            sheetSupervisi.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF198754' } };
+            
+            // Tengahkan angka skor
+            for (let col = 5; col <= 15; col++) {
+                sheetSupervisi.getColumn(col).alignment = { horizontal: 'center' };
+            }
+            sheetSupervisi.getColumn(15).font = { bold: true };
+
+            sheetSupervisi.addRows(listSuper);
+        }
+
+        // --- KONDISI 3: ABSENSI SISWA ---
+        if (reportTypes.includes('absensi')) {
+            const sheetAbsen = workbook.addWorksheet('Rekap Absensi');
+            sheetAbsen.addRow(['Rekap Absensi Siswa dalam tahap penyusunan format...']);
+        }
+
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="Laporan_Madrasah_${start_date}_sd_${end_date}.xlsx"`);
+
+        await workbook.xlsx.write(res);
+        res.end();
+
+    } catch (e) {
+        res.send(`<script>alert("Gagal mengunduh Excel: ${e.message}"); window.history.back();</script>`);
+    }
 });
 
 // Start Server

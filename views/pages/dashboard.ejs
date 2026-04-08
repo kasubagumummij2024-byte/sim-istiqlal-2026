@@ -244,6 +244,180 @@
             <span class="badge bg-success rounded-pill px-3 py-2 shadow-sm">Tahun Ajaran <%= tapel %></span>
         </div>
 
+        <div id="supervision-banner-container"></div>
+
+        <div class="card mb-4 shadow-sm border-primary">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="fas fa-broadcast-tower"></i> Status Sesi Mengajar</h5>
+                <span class="badge bg-danger" id="live-badge" style="display:none; animation: pulse 2s infinite;">🔴 LIVE</span>
+            </div>
+            <div class="card-body">
+                <div id="live-loading" class="text-center py-2 text-muted">
+                    <div class="spinner-border spinner-border-sm text-primary" role="status"></div> Mengecek status kelas...
+                </div>
+
+                <div id="live-active-panel" style="display: none;">
+                    <div class="alert alert-success border-success">
+                        <h6 class="alert-heading fw-bold"><i class="fas fa-chalkboard-teacher"></i> Anda Sedang Mengajar!</h6>
+                        <p class="mb-1">Kelas: <strong id="active-class-name" class="text-uppercase">...</strong></p>
+                        <p class="mb-0">Mata Pelajaran: <strong id="active-subject-name">...</strong></p>
+                        <hr>
+                        <p class="mb-0 small text-dark">
+                            <i class="fas fa-info-circle"></i> Sesi ini akan otomatis selesai saat Anda menyimpan <strong>Jurnal Mengajar</strong>. Atau Anda bisa menekan tombol merah di bawah jika ingin mengakhiri sesi lebih awal.
+                        </p>
+                    </div>
+                    <form action="/live-class/stop" method="POST">
+                        <input type="hidden" name="class_id" id="stop-class-id">
+                        <button type="submit" class="btn btn-danger w-100 fw-bold">
+                            <i class="fas fa-stop-circle"></i> Akhiri Sesi Mengajar
+                        </button>
+                    </form>
+                </div>
+
+                <div id="live-start-panel" style="display: none;">
+                    <form action="/live-class/start" method="POST" id="form-live-start">
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <select class="form-select" id="select-class-live" required>
+                                    <option value="">-- Pilih Kelas --</option>
+                                    <% listKelasUnit.forEach(kelas => { %>
+                                        <% const cleanVal = kelas.split(' (')[0]; %>
+                                        <option value="<%= cleanVal %>"><%= kelas %></option>
+                                    <% }) %>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <select class="form-select" name="subject_name" required>
+                                    <option value="">-- Pilih Mata Pelajaran --</option>
+                                    <% if (typeof listMapelUnit !== 'undefined') { %>
+                                        <% listMapelUnit.forEach(mapel => { %>
+                                            <% const cleanMapel = mapel.split(' (')[0]; %>
+                                            <option value="<%= cleanMapel %>"><%= mapel %></option>
+                                        <% }) %>
+                                    <% } %>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-success w-100 fw-bold">
+                                    <i class="fas fa-play-circle"></i> Mulai
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <style>
+            @keyframes pulse {
+                0% { opacity: 1; }
+                50% { opacity: 0.5; }
+                100% { opacity: 1; }
+            }
+        </style>
+
+        <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const uid = '<%= user.uid %>';
+            const unit_id = '<%= profile.unit_id %>';
+
+            // 1. Logika Merakit ID Kelas untuk Form Start
+            const formStart = document.getElementById('form-live-start');
+            if(formStart) {
+                formStart.addEventListener('submit', () => {
+                    const selectKelas = document.getElementById('select-class-live').value;
+                    const classIdInput = document.createElement('input');
+                    classIdInput.type = 'hidden';
+                    classIdInput.name = 'class_id';
+                    // Gabungkan Nama Kelas + Unit (Contoh: 10A + MA = 10A_MA)
+                    classIdInput.value = selectKelas.replace(/\s/g, '').toUpperCase() + '_' + unit_id;
+                    formStart.appendChild(classIdInput);
+                });
+            }
+
+            // 2. Fetch Data dari API Live Classes
+            try {
+                const res = await fetch('/api/live-classes');
+                const activeClasses = await res.json();
+                
+                // Cari apakah UID guru ini ada di daftar yang sedang mengajar?
+                const myActiveSession = activeClasses.find(c => c.teacher_uid === uid);
+
+                document.getElementById('live-loading').style.display = 'none';
+
+                if (myActiveSession) {
+                    // Jika KETEMU: Munculkan panel hijau
+                    document.getElementById('live-active-panel').style.display = 'block';
+                    document.getElementById('live-badge').style.display = 'inline-block';
+                    document.getElementById('active-class-name').innerText = myActiveSession.class_id.split('_')[0]; 
+                    document.getElementById('active-subject-name').innerText = myActiveSession.subject;
+                    document.getElementById('stop-class-id').value = myActiveSession.class_id;
+                } else {
+                    // Jika TIDAK ADA: Munculkan panel Mulai
+                    document.getElementById('live-start-panel').style.display = 'block';
+                }
+            } catch (error) {
+                console.error("Gagal mengambil data live class", error);
+                document.getElementById('live-loading').innerText = "Gagal memuat status jaringan.";
+            }
+
+            // ==========================================
+            // RADAR JADWAL SUPERVISI HARI INI
+            // ==========================================
+            try {
+                const resJadwal = await fetch('/api/supervision-schedule');
+                const schedules = await resJadwal.json();
+
+                // --- TAMBAHAN BARU: Filter buang yang sudah SELESAI ---
+                const activeSchedules = schedules.filter(sch => sch.status !== 'SELESAI');
+
+                // Ubah variabel pengecekan dari schedules menjadi activeSchedules
+                if (activeSchedules && activeSchedules.length > 0) {
+                    let bannerHtml = `
+                    <div class="alert alert-warning border-warning shadow-sm mb-4" role="alert" style="border-left: 5px solid #ffc107;">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-bullhorn fa-2x me-3 text-warning"></i>
+                            <h5 class="alert-heading fw-bold mb-0 text-dark">PENGUMUMAN SUPERVISI HARI INI</h5>
+                        </div>
+                        <hr class="border-warning opacity-50">
+                        <p class="mb-2 text-dark">Bapak/Ibu Kepala Madrasah dijadwalkan akan melaksanakan supervisi KBM pada kelas berikut:</p>
+                        <ul class="mb-0 text-dark" style="list-style-type: square;">
+                    `;
+
+                    // Ubah juga looping-nya menggunakan activeSchedules
+                    activeSchedules.forEach(sch => {
+                        const isMe = sch.teacher_uid === uid; 
+                        const textStyle = isMe ? 'fw-bold text-danger' : '';
+                        const myAlert = isMe ? ' <span class="badge bg-danger ms-2 blink-me">⚠️ PERSIAPKAN DIRI ANDA!</span>' : '';
+                        const className = sch.class_id.split('_')[0]; 
+
+                        bannerHtml += `
+                            <li class="mb-1 ${textStyle}">
+                                <i class="far fa-clock"></i> ${sch.time_start} - ${sch.time_end} WIB | 
+                                <strong>Kelas ${className}</strong> (${sch.subject}) | 
+                                Guru: ${sch.teacher_name} ${myAlert}
+                            </li>
+                        `;
+                    });
+
+                    bannerHtml += `</ul></div>
+                    <style>
+                        .blink-me { animation: blinker 1.5s linear infinite; }
+                        @keyframes blinker { 50% { opacity: 0; } }
+                    </style>`;
+
+                    document.getElementById('supervision-banner-container').innerHTML = bannerHtml;
+                } else {
+                    // Jika semua jadwal hari ini sudah selesai (atau kosong), bersihkan bannernya
+                    document.getElementById('supervision-banner-container').innerHTML = '';
+                }
+            } catch (error) {
+                console.error("Gagal memuat jadwal supervisi", error);
+            }
+            // ==========================================
+        });
+        </script>
+
         <div class="row g-4">
             
             <div class="col-md-7">
