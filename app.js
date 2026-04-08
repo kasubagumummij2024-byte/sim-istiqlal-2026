@@ -15,7 +15,16 @@ const sharp = require('sharp');
 // ==================================================
 // KONFIGURASI FIREBASE
 // ==================================================
-const serviceAccount = require("./config/firebaseKey.json"); 
+// KODE BARU (Bisa baca dari file ATAU dari Railway)
+let serviceAccount;
+
+if (process.env.FIREBASE_KEY) {
+    // Jika aplikasi berjalan di Railway, ambil kunci dari Environment Variable
+    serviceAccount = JSON.parse(process.env.FIREBASE_KEY);
+} else {
+    // Jika berjalan di laptopmu (lokal), ambil dari file
+    serviceAccount = require("./config/firebaseKey.json"); 
+}
 
 if (!admin.apps.length) {
   admin.initializeApp({
