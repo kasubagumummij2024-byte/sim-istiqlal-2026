@@ -1,20 +1,26 @@
-const admin = require("firebase-admin");
+const admin = require('firebase-admin');
 
-// Karena file db.js dan firebaseKey.json SAMA-SAMA di dalam folder 'config',
-// maka path-nya cukup './firebaseKey.json'
-const serviceAccount = require("./firebaseKey.json"); 
+// 1. Trik Membaca Kunci Rahasia (Lokal vs Railway)
+let serviceAccount;
 
-// Inisialisasi (Hanya jika belum ada)
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount),
-    storageBucket: "mij-eoffice-system.firebasestorage.app" // Pastikan bucket benar
-  });
+if (process.env.FIREBASE_KEY) {
+    // Jika di Railway, ambil kunci dari Environment Variable
+    serviceAccount = JSON.parse(process.env.FIREBASE_KEY);
+} else {
+    // Jika di laptop lokal, ambil dari file fisik
+    serviceAccount = require('./firebaseKey.json');
 }
 
-// Buat instance
+// 2. Inisialisasi Firebase
+if (!admin.apps.length) {
+    admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+        storageBucket: "mij-eoffice-system.firebasestorage.app" 
+    });
+}
+
+// 3. Export Database & Storage
 const db = admin.firestore();
 const bucket = admin.storage().bucket();
 
-// Export agar bisa dipakai di app.js
 module.exports = { admin, db, bucket };
