@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - SIM Istiqlal Next Gen</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+
+    <style>
+        :root {
+            --primary-color: #0f4c33; 
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            --glass-border: rgba(255, 255, 255, 0.5);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(-45deg, #11998e, #38ef7d, #0f4c33, #237a57);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            min-height: 100vh;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* SIDEBAR GLASSMORPHISM */
+        .sidebar {
+            min-height: 100vh;
+            background: rgba(15, 76, 51, 0.85);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.1);
+        }
+
+        .nav-link {
+            color: rgba(255,255,255,0.8);
+            border-radius: 12px;
+            margin-bottom: 5px;
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+        .nav-link:hover, .nav-link.active {
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+            transform: translateX(5px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* CARD UTAMA */
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+            transition: transform 0.3s ease;
+        }
+        .glass-card:hover { transform: translateY(-5px); }
+
+        .dashboard-header {
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 15px;
+            padding: 15px 25px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+            margin-bottom: 30px;
+        }
+
+        .btn-custom {
+            background: linear-gradient(45deg, #11998e, #38ef7d);
+            border: none; color: white; border-radius: 10px; padding: 10px 20px; font-weight: 600;
+            box-shadow: 0 4px 15px rgba(56, 239, 125, 0.4); transition: all 0.3s;
+        }
+        .btn-custom:hover { transform: scale(1.05); color: white; }
+
+        .qr-frame {
+            background: white; padding: 10px; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); display: inline-block;
+        }
+
+        /* CSS QR CODE SULTAN */
+        .qr-wrapper {
+            position: relative;
+            display: inline-block;
+            padding: 10px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .qr-image {
+            width: 140px; 
+            height: 140px;
+            display: block;
+        }
+        .qr-logo-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 35px; /* Ukuran Logo Tengah */
+            height: 35px;
+            background: #fff;
+            padding: 3px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        /* CSS LOGO PARTNER */
+        .partner-logos img {
+            height: 35px;          
+            width: auto;
+            margin: 0 10px;
+            background: rgba(255,255,255,0.25); 
+            padding: 5px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            transition: all 0.3s;
+        }
+        .partner-logos img:hover {
+            transform: scale(1.1);
+            background: rgba(255,255,255,0.9); 
+        }
+    </style>
+</head>
+<body>
+
+<div class="d-flex">
+    
+    <div class="sidebar d-flex flex-column flex-shrink-0 p-4" style="width: 280px;">
+        <a href="/" class="d-flex align-items-center mb-4 text-white text-decoration-none">
+            <img src="/images/logo-mij.png" alt="Logo MIJ" style="height: 45px; width: auto;" class="me-3 bg-white rounded-circle p-1">
+            <div style="line-height: 1.2;">
+                <div class="fs-5 fw-bold">SIM ISTIQLAL</div>
+                <div style="font-size: 10px; opacity: 0.7; letter-spacing: 1px;">INTEGRATED SYSTEM</div>
+            </div>
+        </a>
+        
+        <div class="text-center mb-4 p-3 rounded-3 position-relative group-hover" style="background: rgba(255,255,255,0.1);">
+            <div class="mx-auto position-relative" style="width: 60px; height: 60px; cursor: pointer;" data-bs-toggle="modal" data-bs-target="#modalFoto">
+                <% if (profile.photo_url) { %>
+                    <img src="<%= profile.photo_url %>" class="rounded-circle w-100 h-100 shadow-sm object-fit-cover" alt="Profil">
+                <% } else { %>
+                    <div class="bg-white text-dark rounded-circle w-100 h-100 d-flex align-items-center justify-content-center fw-bold shadow-sm fs-4">
+                        <%= profile.nama_lengkap.charAt(0) %>
+                    </div>
+                <% } %>
+                <div class="position-absolute bottom-0 end-0 bg-warning rounded-circle p-1 d-flex justify-content-center align-items-center" style="width:20px; height:20px;">
+                    <i class="bi bi-camera-fill text-dark" style="font-size: 10px;"></i>
+                </div>
+            </div>
+            <div class="mt-2 fw-bold text-truncate"><%= profile.nama_lengkap %></div>
+            <div class="small text-warning opacity-75"><%= profile.jabatan_tambahan || "Guru" %></div>
+        </div>
+        
+        <ul class="nav nav-pills flex-column mb-auto">
+            <li class="nav-item">
+                <a href="/dashboard" class="nav-link active">
+                    <i class="bi bi-grid-fill me-3"></i> Dashboard
+                </a>
+            </li>
+            <li>
+                <a href="/upload-resource" class="nav-link">
+                    <i class="bi bi-cloud-arrow-up-fill me-3"></i> Bank RPP
+                </a>
+            </li>
+            <li>
+                <a href="/jurnal/entry" class="nav-link">
+                    <i class="bi bi-journal-bookmark-fill me-3"></i> Jurnal Guru
+                </a>
+            </li>
+            <li>
+                <a href="/absensi/entry" class="nav-link">
+                    <i class="bi bi-person-check-fill me-3"></i> Absensi Siswa
+                </a>
+            </li>
+            <li>
+                <a href="/penilaian/entry" class="nav-link">
+                    <i class="bi bi-star-fill me-3"></i> Penilaian
+                </a>
+            </li>
+            <li class="mt-2">
+                <a href="#" class="nav-link text-white" data-bs-toggle="modal" data-bs-target="#modalDownload">
+                    <i class="bi bi-cloud-download-fill me-3"></i> Download Data
+                </a>
+            </li>
+
+            <% if (profile.role === 'KAMAD' || profile.role === 'TU' || profile.role === 'SUPER_ADMIN') { %>
+                <li class="nav-item mt-4 mb-2">
+                    <span class="text-white text-uppercase small fw-bold opacity-50 ps-3">Administrator</span>
+                </li>
+
+                <li>
+                    <a href="/supervisi" class="nav-link bg-warning text-dark fw-bold">
+                        <i class="bi bi-eye-fill me-3"></i> Supervisi
+                    </a>
+                </li>
+
+                <li>
+                    <a href="/admin/users" class="nav-link text-white bg-danger bg-opacity-75 mb-1">
+                        <i class="bi bi-people-fill me-3"></i> Manajemen User
+                    </a>
+                </li>
+                
+                <li>
+                    <a href="/admin/students" class="nav-link text-white bg-success bg-opacity-75 mb-1">
+                        <i class="bi bi-mortarboard-fill me-3"></i> Manajemen Siswa
+                    </a>
+                </li>
+
+                <li>
+                    <a href="#" class="nav-link text-dark bg-info fw-bold bg-opacity-75" data-bs-toggle="modal" data-bs-target="#importModal">
+                        <i class="bi bi-database-fill-gear me-3"></i> Master Data
+                    </a>
+                </li>
+            <% } %>
+        </ul>
+
+        <button type="button" class="btn btn-warning btn-sm shadow-sm fw-bold text-dark" data-bs-toggle="modal" data-bs-target="#changePasswordModal">
+            <i class="bi bi-key-fill me-2"></i>Ganti Password
+        </button>
+
+        <div class="mt-auto">
+            <a href="/logout" class="nav-link text-danger bg-white bg-opacity-25">
+                <i class="bi bi-box-arrow-left me-3"></i> Logout
+            </a>
+        </div>
+    </div>
+
+    <div class="flex-grow-1 p-4" style="height: 100vh; overflow-y: auto;">
+        
+        <div class="dashboard-header d-flex justify-content-between align-items-center">
+            <div>
+                <h4 class="fw-bold mb-0 text-dark">👋 Ahlan Wa Sahlan, <%= profile.nama_lengkap.split(' ')[0] %>!</h4>
+                <small class="text-muted">Selamat bertugas di Unit <%= profile.unit_id %></small>
+            </div>
+            <span class="badge bg-success rounded-pill px-3 py-2 shadow-sm">Tahun Ajaran <%= tapel %></span>
+        </div>
+
+        <div class="row g-4">
+            
+            <div class="col-md-7">
+                <div class="glass-card h-100 p-4">
+                    <h5 class="fw-bold text-success mb-4"><i class="bi bi-person-vcard-fill"></i> Identitas Digital</h5>
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <table class="table table-borderless">
+                                <tr><td class="text-muted" width="120">NIP / NIY</td><td class="fw-bold"><%= profile.nip %></td></tr>
+                                <tr><td class="text-muted">Nama Lengkap</td><td><%= profile.nama_lengkap %></td></tr>
+                                <tr><td class="text-muted">Unit Tugas</td><td><span class="badge bg-info text-dark"><%= profile.unit_id %></span></td></tr>
+                                <tr><td class="text-muted">Status Akun</td><td><span class="badge bg-success">Aktif & Terverifikasi</span></td></tr>
+                            </table>
+                        </div>
+                        <div class="col-md-4 text-center">
+                            <div class="qr-wrapper">
+                                <img src="<%= qrCodeUrl %>" alt="QR Code" class="qr-image">
+                                <img src="/images/logo-mij.png" class="qr-logo-overlay" alt="Logo">
+                            </div>
+                            <div class="small text-muted mt-2 fst-italic">Scan Validasi Digital</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="glass-card h-100 p-0 overflow-hidden">
+                    <div class="p-4 border-bottom bg-white bg-opacity-50">
+                        <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-activity"></i> Aktivitas Hari Ini</h5>
+                    </div>
+                    
+                    <div class="p-3">
+                        <div class="mb-3">
+                            <label class="small fw-bold text-muted mb-2 ps-2">JURNAL MENGAJAR</label>
+                            <% if (jurnals && jurnals.length > 0) { %>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <% jurnals.forEach(j => { %>
+                                        <div class="bg-white rounded-3 p-2 border shadow-sm d-flex align-items-center">
+                                            <div class="bg-success text-white rounded-circle d-flex align-items-center justify-content-center me-2" style="width:30px; height:30px;"><i class="bi bi-check"></i></div>
+                                            <div><div class="fw-bold small"><%= j.class_name %></div><div class="text-muted" style="font-size: 10px;">Jam <%= j.hours %></div></div>
+                                        </div>
+                                    <% }) %>
+                                </div>
+                            <% } else { %>
+                                <div class="alert alert-warning py-2 small border-0 bg-warning bg-opacity-10 text-warning"><i class="bi bi-info-circle me-1"></i> Belum ada kelas diajar.</div>
+                            <% } %>
+                        </div>
+
+                        <div>
+                            <label class="small fw-bold text-muted mb-2 ps-2">ABSENSI KELAS</label>
+                            <% if (absences && absences.length > 0) { %>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <% absences.forEach(a => { %>
+                                        <span class="badge bg-white text-primary border py-2 px-3 rounded-pill shadow-sm"><i class="bi bi-people-fill me-1"></i> Kelas <%= a.class %></span>
+                                    <% }) %>
+                                </div>
+                            <% } else { %>
+                                <div class="text-muted small ps-2 fst-italic">Belum ada data absen.</div>
+                            <% } %>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-white bg-opacity-25 mt-auto">
+                        <div class="row g-2">
+                            <div class="col-6"><a href="/jurnal/entry" class="btn btn-custom w-100 btn-sm"><i class="bi bi-plus-lg"></i> Jurnal</a></div>
+                            <div class="col-6"><a href="/absensi/entry" class="btn btn-outline-dark w-100 btn-sm border-0 bg-white shadow-sm"><i class="bi bi-people"></i> Absen</a></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-5 text-center text-white opacity-75 pb-4">
+            <div class="partner-logos mb-3 d-flex justify-content-center align-items-center">
+                <img src="/images/logo-cambridge.png" alt="Cambridge" title="Cambridge">
+                <img src="/images/logo-iso.png" alt="ISO" title="ISO">
+                <img src="/images/logo-dgi.png" alt="DGI" title="DGI">
+            </div>
+            <small class="fst-italic">"Pendidikan adalah senjata paling mematikan di dunia..." - Nelson Mandela</small>
+            <div class="mt-2" style="font-size: 11px;">SIM ISTIQLAL v2.0 &copy; 2026</div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalDownload" tabindex="-1" style="z-index: 9999;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content text-dark" style="background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border-radius: 20px;">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-success"><i class="bi bi-file-earmark-spreadsheet me-2"></i>Export Laporan</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form action="/download/recap" method="GET">
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">Jenis Data</label>
+                        <select name="type" class="form-select bg-light">
+                            <option value="jurnal">Jurnal Mengajar</option>
+                            <option value="absensi">Absensi Siswa</option>
+                            <option value="nilai">Nilai Harian & Tugas</option> 
+                        </select>
+                    </div>
+
+                    <% if (profile.role === 'SUPER_ADMIN' || profile.role === 'KAMAD' || profile.role === 'TU' || profile.role === 'YAYASAN') { %>
+                        <div class="mb-3 p-2 border rounded bg-warning bg-opacity-10">
+                            <label class="form-label fw-bold small text-dark">Cakupan Data (Admin)</label>
+                            <select name="scope" class="form-select fw-bold border-warning">
+                                <option value="unit" selected>Seluruh Data Unit <%= profile.unit_id %></option>
+                                <% if (profile.role === 'SUPER_ADMIN') { %>
+                                    <option value="all">Semua Unit (Yayasan)</option>
+                                <% } %>
+                                <option value="me">Hanya Data Saya (Akun Ini)</option>
+                            </select>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small">Filter Kelas (Opsional)</label>
+                            <select name="filter_kelas" class="form-select">
+                                <option value="SEMUA">-- Semua Kelas --</option>
+                                <% if(typeof listKelasUnit !== 'undefined') { %>
+                                    <% listKelasUnit.forEach(k => { %>
+                                        <option value="<%= k %>"><%= k %></option>
+                                    <% }) %>
+                                <% } %>
+                            </select>
+                        </div>
+                    <% } else { %>
+                        <input type="hidden" name="scope" value="me">
+                        <input type="hidden" name="filter_kelas" value="SEMUA">
+                    <% } %>
+
+                    <div class="row g-2 mb-4">
+                        <div class="col-6"><label class="form-label fw-bold small">Dari Tanggal</label><input type="date" name="start" class="form-control" required></div>
+                        <div class="col-6"><label class="form-label fw-bold small">Sampai Tanggal</label><input type="date" name="end" class="form-control" required></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-success w-100 fw-bold shadow-sm"><i class="bi bi-download me-2"></i> DOWNLOAD EXCEL</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalFoto" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content text-dark">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="modal-title fw-bold">Ganti Foto Profil</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form action="/profile/upload-photo" method="POST" enctype="multipart/form-data">
+                    <div class="mb-3 text-center">
+                        <img src="<%= profile.photo_url || '/images/logo-mij.png' %>" class="rounded-circle mb-3 shadow-sm object-fit-cover" style="width: 100px; height: 100px; background: #eee;">
+                        <input type="file" name="photo" class="form-control form-control-sm" accept="image/*" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 btn-sm">Simpan Foto</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title fw-bold"><i class="bi bi-cloud-upload-fill me-2"></i>Import Data Excel</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            
+            <form action="/import-master-data" method="POST" enctype="multipart/form-data">
+                <div class="modal-body">
+                    
+                    <div class="d-flex justify-content-between align-items-center mb-3 p-3 bg-light rounded border border-success border-opacity-25">
+                        <div class="small lh-1 text-muted">
+                            <span class="fw-bold text-dark">Belum punya format?</span><br>
+                            Unduh template Excel terbaru di sini.
+                        </div>
+                        <a href="/templates/TEMPLATE_MASTER_LENGKAP_V2.xlsx" class="btn btn-sm btn-outline-success fw-bold shadow-sm" download>
+                            <i class="bi bi-download me-1"></i> Download Template
+                        </a>
+                    </div>
+
+                    <div class="alert alert-warning small py-2">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        <b>PENTING:</b> Jangan mengubah nama Header (Judul Kolom) di dalam Excel agar proses import berhasil.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Pilih File Excel Master</label>
+                        <input type="file" name="file_master" class="form-control" accept=".xlsx, .xls" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success btn-sm fw-bold">
+                        <i class="bi bi-upload me-1"></i> PROSES IMPORT
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title fw-bold text-dark"><i class="bi bi-shield-lock-fill me-2"></i>Ganti Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="changePasswordForm">
+                    <div class="mb-3">
+                        <label class="small fw-bold text-muted">Password Lama (Verifikasi)</label>
+                        <input type="password" id="oldPassword" class="form-control" required placeholder="Masukkan password saat ini">
+                    </div>
+                    <div class="mb-3">
+                        <label class="small fw-bold text-muted">Password Baru</label>
+                        <input type="password" id="newPassword" class="form-control" required placeholder="Minimal 6 karakter" minlength="6">
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-dark fw-bold">UPDATE PASSWORD</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, updatePassword } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+    // KONFIGURASI FIREBASE (HARUS SAMA DENGAN LOGIN.EJS)
+    const firebaseConfig = {
+        apiKey: "AIzaSyAPmhRemZ-NSIRlr8d4dftNhcOphWtdBWo",
+        authDomain: "mij-eoffice-system.firebaseapp.com",
+        projectId: "mij-eoffice-system",
+        storageBucket: "mij-eoffice-system.firebasestorage.app",
+        messagingSenderId: "466074510408",
+        appId: "1:466074510408:web:f08d51a3487c0c0a3ba47d"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // Ambil Email User dari Server-Side Rendering (EJS)
+    const currentUserEmail = "<%= user.email %>"; 
+
+    const form = document.getElementById('changePasswordForm');
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const oldPass = document.getElementById('oldPassword').value;
+        const newPass = document.getElementById('newPassword').value;
+        const btn = e.target.querySelector('button');
+        
+        // Validasi sederhana
+        if(newPass.length < 6) {
+            alert("Password baru minimal 6 karakter!");
+            return;
+        }
+
+        try {
+            btn.innerText = "Memproses...";
+            btn.disabled = true;
+
+            // 1. RE-AUTHENTICATION: Login ulang untuk memastikan ini pemilik akun asli
+            const userCredential = await signInWithEmailAndPassword(auth, currentUserEmail, oldPass);
+            const user = userCredential.user;
+
+            // 2. UPDATE PASSWORD
+            await updatePassword(user, newPass);
+
+            alert("Berhasil! Password telah diganti. Silakan login ulang.");
+            
+            // 3. LOGOUT (Opsional: Agar aman, minta user login lagi)
+            window.location.href = '/logout'; 
+
+        } catch (error) {
+            console.error(error);
+            let msg = "Gagal mengganti password.";
+            if (error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
+                msg = "Password lama salah!";
+            } else if (error.code === 'auth/weak-password') {
+                msg = "Password terlalu lemah.";
+            }
+            alert(msg);
+            
+            btn.innerText = "UPDATE PASSWORD";
+            btn.disabled = false;
+        }
+    });
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

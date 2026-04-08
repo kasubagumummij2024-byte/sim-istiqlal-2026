@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Import Master Data - SIM Istiqlal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.9);
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(-45deg, #0f4c33, #11998e, #38ef7d, #237a57);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .glass-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 25px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 550px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* Hiasan lingkaran di belakang */
+        .glass-card::before {
+            content: '';
+            position: absolute;
+            top: -50px; left: -50px;
+            width: 150px; height: 150px;
+            background: rgba(56, 239, 125, 0.2);
+            border-radius: 50%;
+            filter: blur(30px);
+        }
+
+        .btn-upload {
+            background: linear-gradient(45deg, #11998e, #38ef7d);
+            border: none; color: white; padding: 12px; font-weight: 700;
+            border-radius: 15px; transition: 0.3s;
+            box-shadow: 0 5px 15px rgba(56, 239, 125, 0.4);
+        }
+        .btn-upload:hover { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(56, 239, 125, 0.6); color: white; }
+
+        .btn-template {
+            border: 2px dashed #11998e;
+            color: #0f4c33; font-weight: 600;
+            background: rgba(17, 153, 142, 0.05);
+            border-radius: 15px; padding: 12px;
+        }
+        .btn-template:hover { background: rgba(17, 153, 142, 0.1); color: #0f4c33; }
+        
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 15px;
+            padding: 20px;
+            background: white;
+            transition: 0.3s;
+        }
+        .upload-area:hover { border-color: #11998e; }
+    </style>
+</head>
+<body>
+
+<div class="glass-card p-5 text-center">
+    <div class="mb-4 position-relative">
+        <div class="bg-success bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 100px; height: 100px;">
+            <i class="bi bi-database-fill-up text-success" style="font-size: 3.5rem;"></i>
+        </div>
+        <h3 class="fw-bold mt-3 text-dark">Pusat Data Master</h3>
+        <p class="text-muted small">Import massal Guru, Siswa, Kelas, & Mapel dalam satu file Excel.</p>
+    </div>
+
+    <div class="alert alert-light text-start small border shadow-sm rounded-4 mb-4">
+        <div class="d-flex">
+            <i class="bi bi-info-circle-fill text-info me-3 fs-4"></i>
+            <div>
+                <strong>Panduan Singkat:</strong>
+                <ul class="mb-0 ps-3 mt-1 text-muted" style="font-size: 0.85rem;">
+                    <li>Download Template Excel di bawah.</li>
+                    <li>Isi data tanpa mengubah nama Sheet.</li>
+                    <li>Status User/Siswa dapat diisi 'AKTIF' atau 'NONAKTIF'.</li>
+                    <li>Upload file kembali ke sini.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <a href="/admin/download-template" class="btn btn-template w-100 mb-4 d-flex align-items-center justify-content-center">
+        <i class="bi bi-file-earmark-excel-fill text-success fs-5 me-2"></i> DOWNLOAD TEMPLATE (.XLSX)
+    </a>
+
+    <form action="/admin/process-import" method="POST" enctype="multipart/form-data">
+        <div class="upload-area mb-4">
+            <input type="file" name="masterFile" class="form-control" accept=".xlsx" required>
+            <div class="small text-muted mt-2 fst-italic">Pilih file Excel yang sudah diisi</div>
+        </div>
+        
+        <button type="submit" class="btn btn-upload w-100 btn-lg">
+            <i class="bi bi-cloud-arrow-up-fill me-2"></i> MULAI IMPORT DATA
+        </button>
+    </form>
+    
+    <div class="mt-4 pt-3 border-top">
+        <a href="/dashboard" class="text-decoration-none text-secondary small fw-bold">
+            <i class="bi bi-arrow-left me-1"></i> KEMBALI KE DASHBOARD
+        </a>
+    </div>
+</div>
+
+</body>
+</html>

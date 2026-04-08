@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Bank RPP & E-Stamping - SIM Istiqlal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    
+    <style>
+        body { font-family: 'Poppins', sans-serif; background: linear-gradient(-45deg, #11998e, #38ef7d, #0f4c33, #237a57); background-size: 400% 400%; animation: gradientBG 15s ease infinite; min-height: 100vh; padding-bottom: 50px; }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        
+        .glass-container { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(20px); border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.2); padding: 30px; margin-top: 30px; border: 1px solid rgba(255,255,255,0.6); }
+        .table-glass th { background: #0f4c33; color: white; border: none; }
+        .table-glass td { vertical-align: middle; }
+        .table-glass tr:hover { background-color: #f1f8ff; }
+        .btn-upload { background: #0f4c33; color: white; padding: 12px; border-radius: 10px; font-weight: 600; width: 100%; border:none; transition: 0.3s; }
+        .btn-upload:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+
+        /* AREA PREVIEW & SCROLL */
+        #pdf-wrapper { 
+            position: relative; 
+            width: 100%; 
+            height: 500px; 
+            background: #525659; 
+            border: 2px solid #38ef7d; 
+            border-radius: 10px; 
+            overflow: auto; /* Agar bisa discroll */
+            display: none; /* Sembunyi sebelum file dipilih */
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+        
+        #the-canvas { 
+            display: block; 
+            margin: 0 auto; /* Tengah secara horizontal jika canvas lebih kecil dari wrapper */
+        }
+        
+        /* styling Box QR agar terlihat seperti stempel */
+        #draggable-qr {
+            width: 100px; height: 100px; 
+            background-color: rgba(255, 255, 255, 0.85);
+            border: 2px dashed #0f4c33; 
+            position: absolute; top: 0; left: 0;
+            cursor: grab; 
+            display: none; 
+            flex-direction: column;
+            align-items: center; justify-content: center;
+            color: #0f4c33; font-size: 10px; font-weight: bold; text-align: center;
+            z-index: 99; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            user-select: none;
+        }
+        #draggable-qr:active { cursor: grabbing; border-style: solid; }
+        #draggable-qr i { font-size: 24px; margin-bottom: 5px; }
+
+        .loading-spinner {
+            display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+        <a href="/dashboard" class="btn btn-light text-success fw-bold rounded-pill px-4 shadow-sm"><i class="bi bi-arrow-left me-2"></i> Dashboard</a>
+        <span class="text-white fw-bold"><%= profile ? profile.nama_lengkap : 'User' %></span>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="glass-container mt-0 h-100">
+                <h5 class="fw-bold mb-3 text-success"><i class="bi bi-qr-code-scan me-2"></i> Upload & E-Stamp</h5>
+                
+                <form action="/upload-resource/process" method="POST" enctype="multipart/form-data" id="uploadForm">
+                    
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">Judul Dokumen <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control fw-bold" placeholder="Contoh: RPP Matematika Bab 1" required>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-muted">Tipe <span class="text-danger">*</span></label>
+                            <select name="type" class="form-select fw-bold" required>
+                                <option value="RPP">RPP / Modul</option>
+                                <option value="SILABUS">Silabus / ATP</option>
+                                <option value="PROTA">Prota / Promes</option>
+                                <option value="BAHAN_AJAR">Bahan Ajar</option>
+                                <option value="LAINNYA">Lainnya</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-bold text-muted">Kelas <span class="text-danger">*</span></label>
+                            <select name="grade" class="form-select fw-bold" required>
+                                <option value="" disabled selected>-- Pilih --</option>
+                                <% if (typeof classes !== 'undefined' && classes.length > 0) { %>
+                                    <% classes.forEach(cls => { %>
+                                        <option value="<%= cls.nama_kelas %>"><%= cls.nama_kelas %></option>
+                                    <% }) %>
+                                <% } else { %>
+                                    <option value="7">Kelas 7</option>
+                                    <option value="8">Kelas 8</option>
+                                    <option value="9">Kelas 9</option>
+                                <% } %>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">File PDF <span class="text-danger">*</span></label>
+                        <input type="file" name="document" id="fileInput" class="form-control" accept="application/pdf" required>
+                    </div>
+
+                    <div id="page-controls" class="d-flex justify-content-between align-items-center mb-2 bg-light p-2 rounded border" style="display:none !important;">
+                        <button type="button" id="prevPage" class="btn btn-sm btn-outline-dark"><i class="bi bi-chevron-left"></i></button>
+                        <span class="small fw-bold">Hal <span id="pageNum">1</span> dari <span id="pageCount">--</span></span>
+                        <button type="button" id="nextPage" class="btn btn-sm btn-outline-dark"><i class="bi bi-chevron-right"></i></button>
+                    </div>
+
+                    <div id="pdf-wrapper">
+                        <div class="loading-spinner" id="loader"><div class="spinner-border" role="status"></div></div>
+                        <canvas id="the-canvas"></canvas>
+                        
+                        <div id="draggable-qr">
+                            <i class="bi bi-qr-code"></i>
+                            <span>VALIDASI<br>DIGITAL</span>
+                        </div>
+                    </div>
+
+                    <div id="qr-controls-area" style="display:none;">
+                        <div class="form-check form-switch mt-3 mb-2">
+                            <input class="form-check-input" type="checkbox" id="enableQR">
+                            <label class="form-check-label small fw-bold" for="enableQR">Tempel Validasi di Halaman Ini</label>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between mb-3 bg-light p-2 rounded border">
+                            <label class="small fw-bold text-muted mb-0 me-2">Ukuran:</label>
+                            <input type="range" class="form-range flex-grow-1 mx-2" id="sizeSlider" min="50" max="200" step="5" value="100">
+                            <span id="sizeLabel" class="badge bg-success">100px</span>
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="page_map" id="pageMapInput">
+                    <input type="hidden" name="qr_size" id="qrSizeInput" value="100">
+
+                    <button type="submit" class="btn-upload shadow mt-2"><i class="bi bi-cloud-arrow-up-fill me-2"></i>SIMPAN & STEMPEL</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="glass-container mt-0 h-100">
+                <h5 class="fw-bold mb-3 text-warning"><i class="bi bi-folder-check me-2"></i> Arsip Dokumen Saya</h5>
+                <div class="table-responsive rounded-3 shadow-sm" style="max-height: 600px; overflow-y: auto;">
+                    <table class="table table-glass table-hover mb-0">
+                        <thead class="sticky-top">
+                            <tr>
+                                <th class="ps-3">Judul Dokumen</th>
+                                <th>Tipe</th>
+                                <th>Kelas</th>
+                                <th class="text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white">
+                            <% if (rppList && rppList.length > 0) { %>
+                                <% rppList.forEach(rpp => { %>
+                                <tr>
+                                    <td class="ps-3">
+                                        <div class="fw-bold text-dark"><%= rpp.title %></div>
+                                        <div class="small text-muted" style="font-size: 10px;">Upload: <%= new Date(rpp.uploaded_at._seconds * 1000).toLocaleDateString('id-ID') %></div>
+                                    </td>
+                                    <td><span class="badge bg-light text-dark border"><%= rpp.type %></span></td>
+                                    <td><span class="badge bg-info text-dark"><%= rpp.grade %></span></td>
+                                    <td class="text-center">
+                                        <button onclick="window.open('<%= rpp.file_url %>')" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
+                                            <i class="bi bi-eye-fill me-1"></i> Lihat
+                                        </button>
+                                    </td>
+                                </tr>
+                                <% }) %>
+                            <% } else { %>
+                                <tr><td colspan="4" class="text-center py-5 text-muted fst-italic">Belum ada dokumen yang diupload.</td></tr>
+                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- KONFIGURASI PDF.JS ---
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    let pdfDoc = null;
+    let pageNum = 1;
+    let pageIsRendering = false;
+    let pageNumPending = null;
+    let pageMap = {}; // Menyimpan koordinat stempel per halaman: { 1: {x: 50, y: 50}, 3: {x: 10, y: 10} }
+    let currentScale = 1.2; // Zoom default agar jelas
+
+    // Element Selector
+    const canvas = document.getElementById('the-canvas');
+    const ctx = canvas.getContext('2d');
+    const qrBox = document.getElementById('draggable-qr');
+    const pdfWrapper = document.getElementById('pdf-wrapper');
+    const enableQRCheckbox = document.getElementById('enableQR');
+    const loader = document.getElementById('loader');
+    
+    // 1. SAAT FILE DIPILIH
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(file && file.type === 'application/pdf'){
+            const fileReader = new FileReader();
+            fileReader.onload = function() {
+                const typedarray = new Uint8Array(this.result);
+                
+                loader.style.display = 'block'; // Tampilkan loading
+                
+                pdfjsLib.getDocument(typedarray).promise.then(pdf => {
+                    pdfDoc = pdf;
+                    document.getElementById('pageCount').textContent = pdf.numPages;
+                    
+                    // Reset Data
+                    pageMap = {};
+                    pageNum = 1;
+                    
+                    // Tampilkan UI Control
+                    document.getElementById('page-controls').style.display = 'flex';
+                    document.getElementById('qr-controls-area').style.display = 'block';
+                    pdfWrapper.style.display = 'block';
+                    
+                    renderPage(pageNum);
+                });
+            };
+            fileReader.readAsArrayBuffer(file);
+        }
+    });
+
+    // 2. RENDER HALAMAN PDF KE CANVAS
+    function renderPage(num) {
+        pageIsRendering = true;
+        
+        pdfDoc.getPage(num).then(page => {
+            const viewport = page.getViewport({scale: currentScale});
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+
+            const renderCtx = { canvasContext: ctx, viewport: viewport };
+            const renderTask = page.render(renderCtx);
+
+            renderTask.promise.then(() => {
+                pageIsRendering = false;
+                loader.style.display = 'none'; // Sembunyikan loading
+                
+                if (pageNumPending !== null) {
+                    renderPage(pageNumPending);
+                    pageNumPending = null;
+                }
+                
+                // Kembalikan posisi stempel jika sudah pernah diset di halaman ini
+                restoreQRBoxPosition(num);
+            });
+        });
+
+        document.getElementById('pageNum').textContent = num;
+    }
+
+    // 3. LOGIKA POSISI STEMPEL (Restore & Save)
+    function restoreQRBoxPosition(pageIndex) {
+        if (pageMap[pageIndex]) {
+            // Jika halaman ini sudah distempel sebelumnya
+            enableQRCheckbox.checked = true;
+            qrBox.style.display = 'flex';
+            
+            // Konversi Persen (Database) ke Pixel (Layar Saat Ini)
+            const left = (pageMap[pageIndex].x / 100) * canvas.width;
+            const top = (pageMap[pageIndex].y / 100) * canvas.height;
+            
+            qrBox.style.left = left + 'px';
+            qrBox.style.top = top + 'px';
+        } else {
+            // Jika halaman ini belum distempel
+            enableQRCheckbox.checked = false;
+            qrBox.style.display = 'none';
+            
+            // Reset posisi ke tengah area pandang user
+            qrBox.style.left = (pdfWrapper.scrollLeft + 50) + 'px';
+            qrBox.style.top = (pdfWrapper.scrollTop + 50) + 'px';
+        }
+    }
+
+    // Toggle Checkbox (On/Off Stempel)
+    enableQRCheckbox.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            qrBox.style.display = 'flex';
+            // Munculkan stempel di area yang terlihat user
+            qrBox.style.left = (pdfWrapper.scrollLeft + (pdfWrapper.clientWidth/2) - 50) + 'px';
+            qrBox.style.top = (pdfWrapper.scrollTop + (pdfWrapper.clientHeight/2) - 50) + 'px';
+            
+            saveCurrentPosition(); 
+        } else {
+            qrBox.style.display = 'none';
+            delete pageMap[pageNum]; // Hapus data stempel dari halaman ini
+        }
+        updateHiddenInput();
+    });
+
+    // 4. SLIDER UKURAN (Realtime Resize)
+    const sizeSlider = document.getElementById('sizeSlider');
+    const sizeLabel = document.getElementById('sizeLabel');
+    const qrSizeInput = document.getElementById('qrSizeInput');
+
+    sizeSlider.addEventListener('input', function(e) {
+        const newVal = e.target.value;
+        sizeLabel.innerText = newVal + 'px';
+        
+        qrBox.style.width = newVal + 'px';
+        qrBox.style.height = newVal + 'px';
+        
+        qrSizeInput.value = newVal;
+        
+        // Simpan ulang posisi karena ukuran berubah mempengaruhi koordinat relatif
+        if (enableQRCheckbox.checked) {
+            saveCurrentPosition();
+        }
+    });
+
+    // 5. DRAG & DROP LOGIC (Kompatibel dengan Scroll)
+    let isDragging = false;
+    let dragOffset = { x: 0, y: 0 };
+
+    qrBox.addEventListener('mousedown', (e) => { 
+        isDragging = true; 
+        qrBox.style.cursor = 'grabbing'; 
+        const rect = qrBox.getBoundingClientRect();
+        // Hitung jarak kursor dari pojok kiri atas kotak
+        dragOffset.x = e.clientX - rect.left;
+        dragOffset.y = e.clientY - rect.top;
+    });
+    
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+        
+        const wrapperRect = pdfWrapper.getBoundingClientRect();
+        
+        // Rumus Ajaib: (Posisi Mouse - Posisi Wrapper) + Jumlah Scroll - Offset Klik
+        let x = e.clientX - wrapperRect.left + pdfWrapper.scrollLeft - dragOffset.x;
+        let y = e.clientY - wrapperRect.top + pdfWrapper.scrollTop - dragOffset.y;
+
+        // Cegah stempel keluar dari batas Canvas
+        const maxLeft = canvas.width - qrBox.offsetWidth;
+        const maxTop = canvas.height - qrBox.offsetHeight;
+
+        if (x < 0) x = 0;
+        if (y < 0) y = 0;
+        if (x > maxLeft) x = maxLeft;
+        if (y > maxTop) y = maxTop;
+
+        qrBox.style.left = x + 'px';
+        qrBox.style.top = y + 'px';
+        
+        saveCurrentPosition();
+    });
+
+    window.addEventListener('mouseup', () => { 
+        if(isDragging) {
+            isDragging = false; 
+            qrBox.style.cursor = 'grab'; 
+            updateHiddenInput(); 
+        }
+    });
+
+    // Fungsi Simpan ke Variable Global (dalam Persen agar Responsif)
+    function saveCurrentPosition() {
+        const left = parseFloat(qrBox.style.left);
+        const top = parseFloat(qrBox.style.top);
+
+        // Simpan sebagai PERSENTASE terhadap ukuran Canvas
+        // Agar jika resolusi PDF berubah, posisi tetap proporsional
+        const xPercent = (left / canvas.width) * 100;
+        const yPercent = (top / canvas.height) * 100;
+
+        pageMap[pageNum] = { x: xPercent, y: yPercent };
+        updateHiddenInput();
+    }
+
+    function updateHiddenInput() {
+        // Konversi objek pageMap ke JSON String untuk dikirim ke Server
+        document.getElementById('pageMapInput').value = JSON.stringify(pageMap);
+    }
+
+    // 6. NAVIGASI PREV / NEXT
+    document.getElementById('prevPage').addEventListener('click', () => {
+        if (pageNum <= 1) return;
+        pageNum--;
+        renderPage(pageNum);
+    });
+
+    document.getElementById('nextPage').addEventListener('click', () => {
+        if (pageNum >= pdfDoc.numPages) return;
+        pageNum++;
+        renderPage(pageNum);
+    });
+</script>
+
+</body>
+</html>

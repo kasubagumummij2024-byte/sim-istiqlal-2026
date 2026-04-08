@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Input Penilaian Siswa</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        body { font-family: 'Poppins', sans-serif; background: linear-gradient(-45deg, #11998e, #38ef7d, #0f4c33, #237a57); background-size: 400% 400%; animation: gradientBG 15s ease infinite; min-height: 100vh; padding-bottom: 50px; }
+        @keyframes gradientBG { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        .glass-container { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(20px); border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.2); padding: 30px; margin-top: 30px; border: 1px solid rgba(255,255,255,0.6); }
+        .table-input { width: 80px; text-align: center; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="glass-container">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <a href="/dashboard" class="btn btn-outline-success rounded-pill fw-bold"><i class="bi bi-arrow-left me-2"></i> Dashboard</a>
+            <h4 class="fw-bold text-success m-0"><i class="bi bi-star-fill me-2"></i>Input Nilai (<%= profile.unit_id %>)</h4>
+        </div>
+
+        <form action="/penilaian/save" method="POST">
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Kelas</label>
+                    <select name="class_name" id="selectKelas" class="form-select fw-bold" required>
+                        <option value="">-- Pilih --</option>
+                        <% classes.forEach(c => { %>
+                            <option value="<%= c.nama_kelas %>"><%= c.nama_kelas %></option>
+                        <% }) %>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Mata Pelajaran</label>
+                    <select name="subject" class="form-select fw-bold" required>
+                        <option value="">-- Pilih --</option>
+                        <% subjects.forEach(s => { %>
+                            <option value="<%= s.nama_mapel %>"><%= s.nama_mapel %></option>
+                        <% }) %>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Jenis Asesmen</label>
+                    <select name="type" class="form-select fw-bold" required>
+                        <option value="FORMATIF">Formatif (UH)</option>
+                        <option value="SUMATIF_TENGAH">Sumatif Tengah (PTS)</option>
+                        <option value="SUMATIF_AKHIR">Sumatif Akhir (PAS)</option>
+                        <option value="TUGAS">Penugasan / Proyek</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold text-muted">Materi / Bab</label>
+                    <input type="text" name="topic" class="form-control" placeholder="Cth: Aljabar" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold text-muted">Tanggal Penilaian</label>
+                    <input type="date" name="date" class="form-control fw-bold" value="<%= new Date().toISOString().split('T')[0] %>" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold text-muted">Pertemuan Ke-</label>
+                    <input type="number" name="meeting" class="form-control fw-bold" placeholder="1, 2, 3..." min="1" required>
+                </div>
+            </div>
+
+            <div id="areaNilai" style="display:none;">
+                <div class="table-responsive rounded-3 border">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead class="bg-success text-white text-center">
+                            <tr>
+                                <th class="bg-success text-white" width="50">No</th> <th class="text-start ps-3 bg-success text-white">Nama Siswa</th>
+                                <th class="bg-success text-white" width="100">Pengetahuan</th>
+                                <th class="bg-success text-white" width="100">Keterampilan</th>
+                                <th class="bg-success text-white" width="100">Sikap (A/B/C)</th>
+                                <th class="bg-success text-white">Catatan</th>
+                            </tr>
+                        </thead>
+                        <tbody id="studentTableBody" class="bg-white"></tbody>
+                    </table>
+                </div>
+                
+                <div class="d-grid mt-4">
+                    <button type="submit" class="btn btn-success py-2 fw-bold shadow">SIMPAN NILAI</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    const selectKelas = document.getElementById('selectKelas');
+    const areaNilai = document.getElementById('areaNilai');
+    const studentTable = document.getElementById('studentTableBody');
+
+    selectKelas.addEventListener('change', async function() {
+        const kelas = this.value;
+        if(!kelas) { areaNilai.style.display = 'none'; return; }
+
+        studentTable.innerHTML = '<tr><td colspan="6" class="text-center py-3">Mengambil data...</td></tr>';
+        areaNilai.style.display = 'block';
+
+        try {
+            const res = await fetch(`/api/students/${kelas}`);
+            const students = await res.json();
+            studentTable.innerHTML = '';
+            
+            if(students.length === 0) {
+                studentTable.innerHTML = '<tr><td colspan="6" class="text-center text-danger">Tidak ada siswa.</td></tr>';
+                return;
+            }
+
+            students.forEach((s, index) => {
+                const row = `
+                    <tr>
+                        <td class="text-center fw-bold text-muted">${index + 1}</td> <td class="ps-3 fw-bold text-dark">
+                            ${s.nama_siswa}
+                            <input type="hidden" name="scores[${index}][name]" value="${s.nama_siswa}">
+                            <input type="hidden" name="scores[${index}][nis]" value="${s.nis}">
+                        </td>
+                        <td class="text-center">
+                            <input type="number" name="scores[${index}][knowledge]" class="form-control table-input" min="0" max="100" placeholder="0">
+                        </td>
+                        <td class="text-center">
+                            <input type="number" name="scores[${index}][skill]" class="form-control table-input" min="0" max="100" placeholder="0">
+                        </td>
+                        <td class="text-center">
+                             <select name="scores[${index}][attitude]" class="form-select text-center fw-bold" style="width:70px; margin:auto;">
+                                <option value="A">A</option>
+                                <option value="B" selected>B</option>
+                                <option value="C">C</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input type="text" name="scores[${index}][note]" class="form-control form-control-sm" placeholder="Catatan perkembangan...">
+                        </td>
+                    </tr>`;
+                studentTable.innerHTML += row;
+            });
+        } catch (err) { console.error(err); }
+    });
+</script>
+</body>
+</html>

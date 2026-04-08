@@ -1,0 +1,22 @@
+# 1. Folder Dependency Node.js (Ukurannya ratusan MB, tidak perlu diupload)
+node_modules/
+
+# 2. FILE RAHASIA SANGAT PENTING (JANGAN SAMPAI BOCOR!)
+.env
+config/firebaseKey.json
+firebaseKey.json
+
+# 3. Folder Uploads Sementara
+# (Agar file RPP/PDF yang diupload saat testing lokal tidak ikut terkirim ke server)
+uploads/
+public/images/profiles/*
+
+# 4. File Log & Debugging
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# 5. File Sistem Operasi (Mac/Windows)
+.DS_Store
+Thumbs.db
