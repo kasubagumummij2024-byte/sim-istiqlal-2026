@@ -1205,26 +1205,40 @@ app.post('/live-class/stop', checkAuth, async (req, res) => {
 // 12. JADWAL & PENILAIAN SUPERVISI FISIK KAMAD
 // ==========================================
 
-// A. API untuk Papan Pengumuman Guru (Mengambil jadwal hari ini)
+// A. API untuk Papan Pengumuman Guru & Kamad (Multi-Mode)
 app.get('/api/supervision-schedule', checkAuth, async (req, res) => {
     if (!res.locals.user) return res.status(401).json([]);
     try {
         const todayStr = new Date().toISOString().split('T')[0];
         const userUnit = (res.locals.profile.unit_id || '').trim().toUpperCase();
+        const mode = req.query.mode; // 'all' untuk melihat jadwal masa depan
 
-        let query = db.collection('supervision_schedules').where('date', '==', todayStr);
-
+        // Ambil data tanpa menggunakan index khusus agar aman dari error Firebase
+        let query = db.collection('supervision_schedules');
         if (!['SUPER_ADMIN', 'YAYASAN'].includes(res.locals.profile.role)) {
             query = query.where('unit_id', '==', userUnit);
         }
 
-        // KITA HAPUS orderBy DARI SINI AGAR TIDAK ERROR FIREBASE INDEX
         const snap = await query.get();
         let schedules = [];
-        snap.forEach(doc => schedules.push({ id: doc.id, ...doc.data() }));
+        snap.forEach(doc => {
+            const d = doc.data();
+            if (mode === 'all') {
+                // TAMPILAN KAMAD: Tampilkan hari ini dan jadwal ke depannya
+                if (d.date >= todayStr) schedules.push({ id: doc.id, ...d });
+            } else {
+                // TAMPILAN GURU (Default): Hanya tampilkan jadwal yang murni HARI INI
+                if (d.date === todayStr) schedules.push({ id: doc.id, ...d });
+            }
+        });
         
-        // KITA SORTIR MANUAL DI MEMORI (RAM) SERVER SAJA (Sangat Aman)
-        schedules.sort((a, b) => (a.time_start || '').localeCompare(b.time_start || ''));
+        // Urutkan berdasarkan Tanggal dulu, baru kemudian Waktu
+        schedules.sort((a, b) => {
+            const dateA = a.date || '';
+            const dateB = b.date || '';
+            if (dateA !== dateB) return dateA.localeCompare(dateB);
+            return (a.time_start || '').localeCompare(b.time_start || '');
+        });
         
         res.json(schedules);
     } catch (e) { res.status(500).json({ error: e.message }); }
