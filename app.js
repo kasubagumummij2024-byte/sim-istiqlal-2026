@@ -1205,15 +1205,16 @@ app.post('/live-class/stop', checkAuth, async (req, res) => {
 // 12. JADWAL & PENILAIAN SUPERVISI FISIK KAMAD
 // ==========================================
 
-// A. API untuk Papan Pengumuman Guru & Kamad (Multi-Mode)
+// A. API untuk Papan Pengumuman Guru & Kamad (Multi-Mode Anti-Crash & Full History)
 app.get('/api/supervision-schedule', checkAuth, async (req, res) => {
     if (!res.locals.user) return res.status(401).json([]);
     try {
-        const todayStr = new Date().toISOString().split('T')[0];
+        const dateWIB = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Jakarta"}));
+        const todayStr = `${dateWIB.getFullYear()}-${String(dateWIB.getMonth() + 1).padStart(2, '0')}-${String(dateWIB.getDate()).padStart(2, '0')}`;
+        
         const userUnit = (res.locals.profile.unit_id || '').trim().toUpperCase();
-        const mode = req.query.mode; // 'all' untuk melihat jadwal masa depan
+        const mode = req.query.mode;
 
-        // Ambil data tanpa menggunakan index khusus agar aman dari error Firebase
         let query = db.collection('supervision_schedules');
         if (!['SUPER_ADMIN', 'YAYASAN'].includes(res.locals.profile.role)) {
             query = query.where('unit_id', '==', userUnit);
@@ -1221,23 +1222,34 @@ app.get('/api/supervision-schedule', checkAuth, async (req, res) => {
 
         const snap = await query.get();
         let schedules = [];
+        
         snap.forEach(doc => {
             const d = doc.data();
+            
+            let docDate = d.date;
+            if (typeof docDate === 'object' && docDate._seconds) {
+                const dt = new Date(docDate._seconds * 1000);
+                docDate = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+            }
+            docDate = String(docDate || ''); 
+            d.date = docDate; 
+            
             if (mode === 'all') {
-                // TAMPILAN KAMAD: Tampilkan hari ini dan jadwal ke depannya
-                if (d.date >= todayStr) schedules.push({ id: doc.id, ...d });
+                // TAMPILAN KAMAD: Masukkan SEMUA data (Masa Lalu, Hari Ini, Masa Depan)
+                schedules.push({ id: doc.id, ...d });
             } else {
-                // TAMPILAN GURU (Default): Hanya tampilkan jadwal yang murni HARI INI
-                if (d.date === todayStr) schedules.push({ id: doc.id, ...d });
+                // TAMPILAN GURU: Tampilkan jadwal Hari Ini ATAU yang sedang 'BERLANGSUNG' (Bypass)
+                if (docDate === todayStr || d.status === 'BERLANGSUNG') {
+                    schedules.push({ id: doc.id, ...d });
+                }
             }
         });
         
-        // Urutkan berdasarkan Tanggal dulu, baru kemudian Waktu
         schedules.sort((a, b) => {
-            const dateA = a.date || '';
-            const dateB = b.date || '';
-            if (dateA !== dateB) return dateA.localeCompare(dateB);
-            return (a.time_start || '').localeCompare(b.time_start || '');
+            const dateA = String(a.date || '');
+            const dateB = String(b.date || '');
+            if (dateA !== dateB) return dateB.localeCompare(dateA); // Urutkan tanggal terbaru di atas
+            return String(a.time_start || '').localeCompare(String(b.time_start || ''));
         });
         
         res.json(schedules);
