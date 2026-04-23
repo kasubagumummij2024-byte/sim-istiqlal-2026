@@ -950,6 +950,9 @@ app.get('/upload-resource', async (req, res) => {
     } catch (e) { res.redirect('/dashboard'); }
 });
 
+// ==========================================
+// 9. UPLOAD RESOURCE (DENGAN SMART DIGITAL STAMP)
+// ==========================================
 app.post('/upload-resource/process', upload.single('document'), async (req, res) => {
     if (!res.locals.user || !req.file) return res.redirect('/login');
     
@@ -964,9 +967,24 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         try { pageMap = JSON.parse(req.body.page_map || '{}'); } catch (e) {}
         const qrSizeOnPdf = parseInt(req.body.qr_size) || 100;
 
-        const qrData = `VALIDASI:${res.locals.profile.nip}-${Date.now()}`;
+        // --- 1. TRIK CERDAS: GENERATE URL FIREBASE SEBELUM UPLOAD ---
+        const uid = res.locals.user.uid;
+        const destination = `teaching_resources/${uid}/${filenameBaru}`;
+        
+        // Buat "kunci" URL lebih awal, meskipun filenya belum terbang ke Firebase
+        const [preGeneratedUrl] = await bucket.file(destination).getSignedUrl({ action: 'read', expires: '01-01-2030' });
+
+        // --- 2. RAKIT URL VALIDASI UNTUK ISI QR CODE ---
+        const baseUrl = req.protocol + '://' + req.get('host'); // Deteksi otomatis Localhost/Railway
+        const docTitle = title || 'Dokumen SIM Istiqlal';
+        const docDate = new Date().toISOString().split('T')[0];
+
+        // Gabungkan semuanya jadi link panjang (Gunakan encodeURIComponent agar simbol aman)
+        const qrData = `${baseUrl}/verify/${uid}?doc_title=${encodeURIComponent(docTitle)}&doc_date=${docDate}&doc_url=${encodeURIComponent(preGeneratedUrl)}`;
+
         const logoPath = path.join(__dirname, 'public', 'images', 'logo-mij.png');
         
+        // 3. CETAK QR CODE & TEMPEL LOGO
         const baseQrBuffer = await QRCode.toBuffer(qrData, { errorCorrectionLevel: 'H', width: 400, margin: 2 });
         let finalQrBuffer = baseQrBuffer;
 
@@ -976,6 +994,7 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
             finalQrBuffer = await sharp(baseQrBuffer).composite([{ input: resizedLogo, gravity: 'center' }]).png().toBuffer();
         }
 
+        // 4. PROSES PDF
         const existingPdfBytes = fs.readFileSync(inputPath);
         const pdfDoc = await PDFDocument.load(existingPdfBytes);
         const qrImage = await pdfDoc.embedPng(finalQrBuffer);
@@ -997,14 +1016,15 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         const pdfBytes = await pdfDoc.save();
         fs.writeFileSync(outputPath, pdfBytes);
 
-        const destination = `teaching_resources/${res.locals.user.uid}/${filenameBaru}`;
+        // 5. UPLOAD KE FIREBASE (URL-nya akan otomatis cocok dengan preGeneratedUrl)
         await bucket.upload(outputPath, { destination, metadata: { contentType: 'application/pdf' } });
-        const [url] = await bucket.file(destination).getSignedUrl({ action: 'read', expires: '01-01-2030' });
 
+        // 6. SIMPAN DATA KE DATABASE
         await db.collection('teaching_resources').add({
-            teacher_id: res.locals.user.uid, teacher_name: res.locals.profile.nama_lengkap,
+            teacher_id: uid, 
+            teacher_name: res.locals.profile.nama_lengkap,
             unit_id: res.locals.profile.unit_id,
-            title, type, grade, file_url: url, uploaded_at: new Date()
+            title, type, grade, file_url: preGeneratedUrl, uploaded_at: new Date()
         });
 
         if(fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
