@@ -1027,6 +1027,12 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
         const pages = pdfDoc.getPages();
 
+        // 1. Tentukan teks dan ukurannya
+        const validationText = 'Validasi Digital Resmi';
+        const fontSize = 8;
+        // 2. Hitung lebar teks secara dinamis
+        const textWidth = font.widthOfTextAtSize(validationText, fontSize);
+
         pages.forEach((page, index) => {
             if (pageMap[index + 1]) {
                 const pos = pageMap[index + 1];
@@ -1034,8 +1040,14 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
                 const pdfX = (width * (pos.x / 100));
                 const pdfY = height - (height * (pos.y / 100)) - qrSizeOnPdf;
                 
+                // Gambar QR Code
                 page.drawImage(qrImage, { x: pdfX, y: pdfY, width: qrSizeOnPdf, height: qrSizeOnPdf });
-                page.drawText('Validasi Digital Resmi', { x: pdfX, y: pdfY - 12, size: 8, font, color: rgb(0, 0.4, 0) });
+                
+                // 3. Rumus Rahasia: Geser X ke tengah QR lalu kurangi setengah dari lebar teks
+                const textX = pdfX + (qrSizeOnPdf / 2) - (textWidth / 2);
+                
+                // Gambar Teks yang sudah di-center
+                page.drawText(validationText, { x: textX, y: pdfY - 12, size: fontSize, font, color: rgb(0, 0.4, 0) });
             }
         });
 
