@@ -1448,6 +1448,52 @@ app.post('/supervisi/download-rekap', checkAuth, async (req, res) => {
     }
 });
 
+// ==========================================
+// RUTE VALIDASI DIGITAL (PUBLIC & DIGITAL STAMP)
+// ==========================================
+app.get('/verify/:uid', async (req, res) => {
+    try {
+        const uid = req.params.uid;
+        // Tangkap informasi dokumen dari URL (jika ini adalah QR Stamp Dokumen)
+        const docTitle = req.query.doc_title; 
+        const docUrl = req.query.doc_url;
+        const docDate = req.query.doc_date;
+
+        const userDoc = await db.collection('users').doc(uid).get();
+
+        if (!userDoc.exists) {
+            return res.render('pages/verify', { 
+                status: 'invalid', 
+                message: 'Identitas tidak ditemukan atau QR Code tidak valid.' 
+            });
+        }
+
+        const userData = userDoc.data();
+        
+        // Siapkan paket data dokumen (jika parameternya dikirim)
+        let documentData = null;
+        if (docTitle && docUrl) {
+            documentData = {
+                title: docTitle,
+                url: docUrl,
+                date: docDate || new Date().toISOString().split('T')[0]
+            };
+        }
+
+        // Render halaman validasi
+        res.render('pages/verify', { 
+            status: 'valid', 
+            user: userData,
+            document: documentData, // Kirim data dokumen ke EJS
+            scanTime: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
+        });
+
+    } catch (error) {
+        console.error('Error saat verifikasi QR:', error);
+        res.status(500).send('Terjadi kesalahan pada server validasi.');
+    }
+});
+
 // Start Server
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => { console.log(`🚀 SIM ISTIQLAL V2.0 READY ON PORT ${PORT}`); });

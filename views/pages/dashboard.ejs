@@ -454,11 +454,25 @@
                         </div>
                         <div class="col-md-4 text-center">
                             <div class="qr-wrapper">
-                                <img src="<%= qrCodeUrl %>" alt="QR Code" class="qr-image">
+                                <img id="qrCodeIdentitas" src="" alt="QR Code Validasi" class="qr-image">
                                 <img src="/images/logo-mij.png" class="qr-logo-overlay" alt="Logo">
                             </div>
                             <div class="small text-muted mt-2 fst-italic">Scan Validasi Digital</div>
                         </div>
+
+                        <script>
+                            document.addEventListener('DOMContentLoaded', () => {
+                                const baseUrl = window.location.origin; // Otomatis baca localhost / nama domain
+                                const userUid = '<%= user.uid %>';
+                                const linkValidasi = `${baseUrl}/verify/${userUid}`;
+                                
+                                // Generate gambar QR menggunakan API gratis dan aman
+                                const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(linkValidasi)}`;
+                                
+                                // Tembakkan gambar hasil generate ke tag img
+                                document.getElementById('qrCodeIdentitas').src = qrApiUrl;
+                            });
+                        </script>
                     </div>
                 </div>
             </div>
