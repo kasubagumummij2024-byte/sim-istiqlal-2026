@@ -173,9 +173,19 @@
                                     <td><span class="badge bg-light text-dark border"><%= rpp.type %></span></td>
                                     <td><span class="badge bg-info text-dark"><%= rpp.grade %></span></td>
                                     <td class="text-center">
-                                        <button onclick="window.open('<%= rpp.file_url %>')" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
-                                            <i class="bi bi-eye-fill me-1"></i> Lihat
-                                        </button>
+                                        <div class="d-flex justify-content-center gap-2">
+                                            <button onclick="window.open('<%= rpp.file_url %>')" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
+                                                <i class="bi bi-eye-fill me-1"></i> Lihat
+                                            </button>
+
+                                            <form action="/upload-resource/delete" method="POST" class="m-0 p-0" onsubmit="return confirm('Yakin ingin menghapus dokumen ini secara permanen?')">
+                                                <input type="hidden" name="doc_id" value="<%= rpp.id %>">
+                                                <input type="hidden" name="file_path" value="teaching_resources/<%= user.uid %>/<%= rpp.file_url.split('/').pop().split('?')[0] %>">
+                                                <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3 shadow-sm">
+                                                    <i class="bi bi-trash-fill"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                                 <% }) %>

@@ -944,7 +944,7 @@ app.get('/upload-resource', async (req, res) => {
         const rppSnap = await db.collection('teaching_resources')
             .where('teacher_id', '==', uid).orderBy('uploaded_at', 'desc').get();
         let rppList = []; 
-        rppSnap.forEach(d => rppList.push(d.data()));
+        rppSnap.forEach(d => rppList.push({ id: d.id, ...d.data() }));
 
         res.render('pages/upload-resource', { user: res.locals.user, profile: res.locals.profile, classes, rppList });
     } catch (e) { res.redirect('/dashboard'); }
@@ -988,10 +988,36 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         const baseQrBuffer = await QRCode.toBuffer(qrData, { errorCorrectionLevel: 'H', width: 400, margin: 2 });
         let finalQrBuffer = baseQrBuffer;
 
+        // --- BAGIAN MERAPIKAN LOGO DI QR CODE ---
         if (fs.existsSync(logoPath)) {
-            const logoSize = Math.round(400 * 0.35);
-            const resizedLogo = await sharp(logoPath).resize(logoSize, logoSize).toBuffer();
-            finalQrBuffer = await sharp(baseQrBuffer).composite([{ input: resizedLogo, gravity: 'center' }]).png().toBuffer();
+            const logoSize = Math.round(400 * 0.28); // Ukuran logo sedikit diperkecil agar proporsional
+            
+            // Trik: Buat background putih bulat/kotak di belakang logo
+            const whiteCircle = Buffer.from(
+                `<svg><circle cx="${logoSize/2}" cy="${logoSize/2}" r="${logoSize/2}" fill="white"/></svg>`
+            );
+
+            const resizedLogo = await sharp(logoPath)
+                .resize(logoSize - 10, logoSize - 10) // Logo lebih kecil dari background putihnya
+                .toBuffer();
+
+            // Gabungkan: Background Putih + Logo MIJ
+            const logoWithBg = await sharp({
+                create: {
+                    width: logoSize,
+                    height: logoSize,
+                    channels: 4,
+                    background: { r: 255, g: 255, b: 255, alpha: 1 } // Background Putih Solid
+                }
+            })
+            .composite([{ input: resizedLogo, gravity: 'center' }])
+            .png()
+            .toBuffer();
+
+            finalQrBuffer = await sharp(baseQrBuffer)
+                .composite([{ input: logoWithBg, gravity: 'center' }])
+                .png()
+                .toBuffer();
         }
 
         // 4. PROSES PDF
@@ -1036,6 +1062,26 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         console.error(e);
         if(fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
         res.send(`Gagal Upload: ${e.message}`);
+    }
+});
+
+app.post('/upload-resource/delete', checkAuth, async (req, res) => {
+    if (!res.locals.user) return res.status(401).send('Unauthorized');
+    try {
+        const { doc_id, file_path } = req.body; // doc_id dari Firestore, file_path dari Storage
+        
+        // 1. Hapus file di Firebase Storage
+        if (file_path) {
+            const file = bucket.file(file_path);
+            await file.delete().catch(e => console.log("File storage mungkin sudah tidak ada"));
+        }
+
+        // 2. Hapus data di Firestore
+        await db.collection('teaching_resources').doc(doc_id).delete();
+
+        res.redirect('/upload-resource?msg=deleted');
+    } catch (e) {
+        res.send("Gagal menghapus: " + e.message);
     }
 });
 
