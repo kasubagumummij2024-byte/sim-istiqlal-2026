@@ -951,7 +951,7 @@ app.get('/upload-resource', async (req, res) => {
 });
 
 // ==========================================
-// 9. UPLOAD RESOURCE (DENGAN SMART DIGITAL STAMP)
+// 9. UPLOAD RESOURCE (QR CODE PIKSEL BESAR & ANTI BURAM)
 // ==========================================
 app.post('/upload-resource/process', upload.single('document'), async (req, res) => {
     if (!res.locals.user || !req.file) return res.redirect('/login');
@@ -965,72 +965,44 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         
         let pageMap = {};
         try { pageMap = JSON.parse(req.body.page_map || '{}'); } catch (e) {}
-        const qrSizeOnPdf = parseInt(req.body.qr_size) || 100;
+        
+        // Naikkan ukuran fisik default QR di PDF agar lebih jelas saat dicetak (dari 100 jadi 120)
+        const qrSizeOnPdf = parseInt(req.body.qr_size) || 120; 
 
-        // --- 1. TRIK CERDAS: GENERATE URL FIREBASE SEBELUM UPLOAD ---
         const uid = res.locals.user.uid;
         const destination = `teaching_resources/${uid}/${filenameBaru}`;
-        
-        // Buat "kunci" URL lebih awal, meskipun filenya belum terbang ke Firebase
         const [preGeneratedUrl] = await bucket.file(destination).getSignedUrl({ action: 'read', expires: '01-01-2030' });
 
-        // --- 2. RAKIT URL VALIDASI UNTUK ISI QR CODE ---
-        const baseUrl = req.protocol + '://' + req.get('host'); // Deteksi otomatis Localhost/Railway
-        const docTitle = title || 'Dokumen SIM Istiqlal';
-        const docDate = new Date().toISOString().split('T')[0];
-
-        // Gabungkan semuanya jadi link panjang (Gunakan encodeURIComponent agar simbol aman)
-        const qrData = `${baseUrl}/verify/${uid}?doc_title=${encodeURIComponent(docTitle)}&doc_date=${docDate}&doc_url=${encodeURIComponent(preGeneratedUrl)}`;
+        // --- RAHASIA PIKSEL BESAR: BUAT ID DOKUMEN LEBIH DULU ---
+        const docRef = db.collection('teaching_resources').doc(); // Pesan tempat di Database
+        const baseUrl = req.protocol + '://' + req.get('host'); 
+        
+        // Isi QR sekarang HANYA url pendek + ID dokumen. Teks sangat pendek = Piksel QR besar!
+        const qrData = `${baseUrl}/verify/${uid}?doc=${docRef.id}`;
 
         const logoPath = path.join(__dirname, 'public', 'images', 'logo-mij.png');
         
-        // 3. CETAK QR CODE & TEMPEL LOGO
+        // Cetak QR Code
         const baseQrBuffer = await QRCode.toBuffer(qrData, { errorCorrectionLevel: 'H', width: 400, margin: 2 });
         let finalQrBuffer = baseQrBuffer;
 
-        // --- BAGIAN MERAPIKAN LOGO DI QR CODE ---
         if (fs.existsSync(logoPath)) {
-            const logoSize = Math.round(400 * 0.28); // Ukuran logo sedikit diperkecil agar proporsional
-            
-            // Trik: Buat background putih bulat/kotak di belakang logo
-            const whiteCircle = Buffer.from(
-                `<svg><circle cx="${logoSize/2}" cy="${logoSize/2}" r="${logoSize/2}" fill="white"/></svg>`
-            );
-
-            const resizedLogo = await sharp(logoPath)
-                .resize(logoSize - 10, logoSize - 10) // Logo lebih kecil dari background putihnya
-                .toBuffer();
-
-            // Gabungkan: Background Putih + Logo MIJ
+            const logoSize = Math.round(400 * 0.28);
+            const resizedLogo = await sharp(logoPath).resize(logoSize - 10, logoSize - 10).toBuffer();
             const logoWithBg = await sharp({
-                create: {
-                    width: logoSize,
-                    height: logoSize,
-                    channels: 4,
-                    background: { r: 255, g: 255, b: 255, alpha: 1 } // Background Putih Solid
-                }
-            })
-            .composite([{ input: resizedLogo, gravity: 'center' }])
-            .png()
-            .toBuffer();
-
-            finalQrBuffer = await sharp(baseQrBuffer)
-                .composite([{ input: logoWithBg, gravity: 'center' }])
-                .png()
-                .toBuffer();
+                create: { width: logoSize, height: logoSize, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } }
+            }).composite([{ input: resizedLogo, gravity: 'center' }]).png().toBuffer();
+            finalQrBuffer = await sharp(baseQrBuffer).composite([{ input: logoWithBg, gravity: 'center' }]).png().toBuffer();
         }
 
-        // 4. PROSES PDF
         const existingPdfBytes = fs.readFileSync(inputPath);
         const pdfDoc = await PDFDocument.load(existingPdfBytes);
         const qrImage = await pdfDoc.embedPng(finalQrBuffer);
         const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
         const pages = pdfDoc.getPages();
 
-        // 1. Tentukan teks dan ukurannya
         const validationText = 'Validasi Digital Resmi';
         const fontSize = 8;
-        // 2. Hitung lebar teks secara dinamis
         const textWidth = font.widthOfTextAtSize(validationText, fontSize);
 
         pages.forEach((page, index) => {
@@ -1040,13 +1012,8 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
                 const pdfX = (width * (pos.x / 100));
                 const pdfY = height - (height * (pos.y / 100)) - qrSizeOnPdf;
                 
-                // Gambar QR Code
                 page.drawImage(qrImage, { x: pdfX, y: pdfY, width: qrSizeOnPdf, height: qrSizeOnPdf });
-                
-                // 3. Rumus Rahasia: Geser X ke tengah QR lalu kurangi setengah dari lebar teks
                 const textX = pdfX + (qrSizeOnPdf / 2) - (textWidth / 2);
-                
-                // Gambar Teks yang sudah di-center
                 page.drawText(validationText, { x: textX, y: pdfY - 12, size: fontSize, font, color: rgb(0, 0.4, 0) });
             }
         });
@@ -1054,11 +1021,10 @@ app.post('/upload-resource/process', upload.single('document'), async (req, res)
         const pdfBytes = await pdfDoc.save();
         fs.writeFileSync(outputPath, pdfBytes);
 
-        // 5. UPLOAD KE FIREBASE (URL-nya akan otomatis cocok dengan preGeneratedUrl)
         await bucket.upload(outputPath, { destination, metadata: { contentType: 'application/pdf' } });
 
-        // 6. SIMPAN DATA KE DATABASE
-        await db.collection('teaching_resources').add({
+        // SIMPAN KE DATABASE Menggunakan ID yang sudah dipesan tadi (docRef)
+        await docRef.set({
             teacher_id: uid, 
             teacher_name: res.locals.profile.nama_lengkap,
             unit_id: res.locals.profile.unit_id,
@@ -1532,9 +1498,10 @@ app.post('/supervisi/download-rekap', checkAuth, async (req, res) => {
 app.get('/verify/:uid', async (req, res) => {
     try {
         const uid = req.params.uid;
-        // Tangkap informasi dokumen dari URL (jika ini adalah QR Stamp Dokumen)
-        const docTitle = req.query.doc_title; 
-        const docUrl = req.query.doc_url;
+        // Tangkap parameter
+        const docId = req.query.doc; // <-- Menangkap ID Pendek versi baru
+        const docTitle = req.query.doc_title; // <-- Fallback QR lama
+        const docUrl = req.query.doc_url;     // <-- Fallback QR lama
         const docDate = req.query.doc_date;
 
         const userDoc = await db.collection('users').doc(uid).get();
@@ -1547,10 +1514,22 @@ app.get('/verify/:uid', async (req, res) => {
         }
 
         const userData = userDoc.data();
-        
-        // Siapkan paket data dokumen (jika parameternya dikirim)
         let documentData = null;
-        if (docTitle && docUrl) {
+
+        // Jika QR Code pakai sistem baru (Piksel Besar/ID Pendek)
+        if (docId) {
+            const resourceDoc = await db.collection('teaching_resources').doc(docId).get();
+            if (resourceDoc.exists) {
+                const resData = resourceDoc.data();
+                documentData = {
+                    title: resData.title,
+                    url: resData.file_url,
+                    date: resData.uploaded_at ? new Date(resData.uploaded_at.toDate()).toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'}) : '-'
+                };
+            }
+        } 
+        // Jika QR Code pakai sistem lama (Teks Panjang)
+        else if (docTitle && docUrl) {
             documentData = {
                 title: docTitle,
                 url: docUrl,
@@ -1558,11 +1537,10 @@ app.get('/verify/:uid', async (req, res) => {
             };
         }
 
-        // Render halaman validasi
         res.render('pages/verify', { 
             status: 'valid', 
             user: userData,
-            document: documentData, // Kirim data dokumen ke EJS
+            document: documentData, 
             scanTime: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })
         });
 
